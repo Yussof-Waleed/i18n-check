@@ -1,6 +1,6 @@
 {
   "name": "@yussofwaleed/i18n-check",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Validate JSON i18n catalogs against translation calls. Missing keys, locale parity, placeholders, unused strings.",
   "author": "Yussof Waleed <yussofwaleed@gmail.com>",
   "license": "MIT",
@@ -33,7 +33,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "rm -rf dist && tsc -p tsconfig.json",
     "test": "vitest run",
     "prepublishOnly": "npm run build"
   },
