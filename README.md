@@ -95,8 +95,6 @@ if (result.hasErrors) process.exit(1)
 
 ## CI
 
-GitHub Actions, after the package and this repo are published:
-
 ```yaml
 - uses: actions/checkout@v4
 - uses: Yussof-Waleed/i18n-check@v1
@@ -116,10 +114,6 @@ The git identity for this folder comes from `~/.gitconfig-yussof` (Yussof Waleed
 ```bash
 npm run build
 npm publish --access public
-git tag v1.0.0
-git push origin v1.0.0
-git tag -f v1
-git push --force origin v1
 ```
 
-Move the `v1` tag when you publish a later 1.x version so `uses: Yussof-Waleed/i18n-check@v1` stays on the 1.x line. `prepublishOnly` builds `dist/` before publish.
+`npm publish` asks for the npm one-time password. Build first so `dist/cli.js` exists before npm checks the `bin` entry. `prepublishOnly` builds again before the tarball is uploaded.
