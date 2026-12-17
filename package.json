@@ -1,0 +1,54 @@
+{
+  "name": "@yussofwaleed/i18n-check",
+  "version": "1.0.0",
+  "description": "Repo-agnostic checker for JSON i18n catalogs and translation calls in JS/TS source",
+  "author": "Yussof Waleed <yussofwaleed@gmail.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yussof-Waleed/i18n-check.git"
+  },
+  "homepage": "https://github.com/Yussof-Waleed/i18n-check#readme",
+  "bugs": {
+    "url": "https://github.com/Yussof-Waleed/i18n-check/issues"
+  },
+  "type": "module",
+  "bin": {
+    "i18n-check": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "typescript": "^5.7.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "vitest": "^3.2.4"
+  },
+  "keywords": [
+    "i18n",
+    "localization",
+    "l10n",
+    "cli",
+    "i18next"
+  ]
+}

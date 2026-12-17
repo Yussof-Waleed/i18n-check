@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest'
+
+import { parseArgs } from '../src/cli.js'
+
+describe('cli args', () => {
+	it('parses flags', () => {
+		expect(parseArgs(['--fix', '--watch', '--preset', 'denamo', '--format', 'json', '--config', 'cfg.json'])).toEqual({
+			help: false,
+			fix: true,
+			watch: true,
+			preset: 'denamo',
+			format: 'json',
+			configPath: 'cfg.json',
+		})
+	})
+
+	it('rejects unknown flags and missing values', () => {
+		expect(() => parseArgs(['--nope'])).toThrow(/Unknown argument/)
+		expect(() => parseArgs(['--preset'])).toThrow(/requires a value/)
+		expect(() => parseArgs(['--preset', 'other'])).toThrow(/Unknown preset/)
+		expect(() => parseArgs(['--format', 'html'])).toThrow(/Unknown format/)
+	})
+})
