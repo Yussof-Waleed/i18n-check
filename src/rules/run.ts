@@ -1,5 +1,6 @@
 import { dominantPlaceholderStyle } from '../locale.js'
 import type { Catalog, ExtractedCall, Issue, PlaceholderStyle, ResolvedConfig } from '../types.js'
+import { icuIssues } from './icu.js'
 import { indentationIssues } from './indentation.js'
 import { keyConventionIssues } from './keyConvention.js'
 import { missingIssues } from './missing.js'
@@ -19,15 +20,16 @@ export function runRules(config: ResolvedConfig, catalog: Catalog, calls: Extrac
 		for (const issue of issues) collected.push({ ...issue, rule, severity })
 	}
 
-	add('missing', missingIssues(catalog, calls, patterns))
-	add('parity', parityIssues(catalog))
+	add('missing', missingIssues(catalog, calls, patterns, config.ignoreKeys))
+	add('parity', parityIssues(catalog, config.ignoreKeys))
 	add('placeholderMismatch', placeholderMismatchIssues(catalog, style))
 	add('placeholderSyntax', placeholderSyntaxIssues(catalog, style, strictSingle))
 	add('missingParams', missingParamIssues(catalog, calls, style))
-	add('unused', unusedIssues(catalog, calls, patterns))
+	add('unused', unusedIssues(catalog, calls, patterns, config.ignoreKeys))
 	add('keyConvention', keyConventionIssues(catalog, calls, config))
 	add('indentation', indentationIssues(catalog, config))
 	add('wrongLanguage', wrongLanguageIssues(catalog, config))
+	add('icu', icuIssues(catalog))
 
 	return collected.sort((a, b) => {
 		const file = (a.file ?? '').localeCompare(b.file ?? '')

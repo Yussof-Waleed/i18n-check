@@ -1,13 +1,13 @@
 import { namespaceChoices, resolveSourceMessage } from '../loadCatalogs.js'
-import { isCoveredByDynamicPattern } from '../locale.js'
+import { flattenKeys, getNestedValue, isCoveredByDynamicPattern, isIgnoredKey } from '../locale.js'
 import type { Catalog, ExtractedCall, Issue } from '../types.js'
 
-export function missingIssues(catalog: Catalog, calls: ExtractedCall[], patterns: Set<string>): Issue[] {
+export function missingIssues(catalog: Catalog, calls: ExtractedCall[], patterns: Set<string>, ignoreKeys: readonly string[] = []): Issue[] {
 	const issues: Issue[] = []
 	const seen = new Set<string>()
 
 	for (const call of calls) {
-		if (call.key.includes('${') || seen.has(call.key)) continue
+		if (call.key.includes('${') || seen.has(call.key) || isIgnoredKey(call.key, ignoreKeys)) continue
 		seen.add(call.key)
 
 		if (call.kind === 'localize-dynamic') {
@@ -49,6 +49,29 @@ export function missingIssues(catalog: Catalog, calls: ExtractedCall[], patterns
 		})
 	}
 
+	issues.push(...emptySourceIssues(catalog, ignoreKeys))
+	return issues
+}
+
+function emptySourceIssues(catalog: Catalog, ignoreKeys: readonly string[]): Issue[] {
+	const issues: Issue[] = []
+	const seen = new Set<string>()
+	for (const file of catalog.files) {
+		if (file.locale !== catalog.sourceLocale) continue
+		for (const localKey of flattenKeys(file.data)) {
+			if (getNestedValue(file.data, localKey) !== '') continue
+			const id = file.namespace ? `${file.namespace}:${localKey}` : localKey
+			if (seen.has(id) || isIgnoredKey(id, ignoreKeys) || isIgnoredKey(localKey, ignoreKeys)) continue
+			seen.add(id)
+			issues.push({
+				rule: 'missing',
+				severity: 'error',
+				message: `Key '${id}' is empty`,
+				file: file.relativePath,
+				key: id,
+			})
+		}
+	}
 	return issues
 }
 

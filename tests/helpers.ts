@@ -16,4 +16,30 @@ export async function withProject(files: Record<string, string>, run: (dir: stri
 	}
 }
 
-export const denamoLocale = (value: Record<string, unknown>): string => `${JSON.stringify(value, null, 4)}\n`
+export const featureConfig = {
+	localeGlobs: [
+		'src/features/*/locales/{locale}.json',
+		'src/locales/{locale}/*.json',
+	],
+	sourceGlobs: ['src/**/*.ts'],
+	functions: ['i18n.t', 'localize', 'localizeValue', 'generateEnumOptions', 'getMessage', 'buildMessage'],
+	namespace: 'none' as const,
+	placeholderSyntax: 'single-brace' as const,
+	allowedLowercasePrefixes: ['enums', 'errors'],
+	expectedIndentation: 4,
+	scriptByLocale: { en: 'latin' as const, ar: 'arabic' as const },
+	rules: {
+		missing: 'error' as const,
+		parity: 'error' as const,
+		placeholderMismatch: 'error' as const,
+		placeholderSyntax: 'error' as const,
+		unused: 'error' as const,
+		keyConvention: 'error' as const,
+		indentation: 'error' as const,
+		wrongLanguage: 'error' as const,
+		missingParams: 'error' as const,
+		icu: 'off' as const,
+	},
+}
+
+export const indentedLocale = (value: Record<string, unknown>): string => `${JSON.stringify(value, null, 4)}\n`

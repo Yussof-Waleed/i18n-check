@@ -21,36 +21,36 @@ describe('fixtures and config', () => {
 		expect(nextIntl.stats.calls).toBe(1)
 	})
 
-	it('checks the Denamo tree with the denamo preset', async () => {
-		const result = await check({ cwd: fixture('denamo'), preset: 'denamo' })
+	it('checks a feature-locale tree from its config file', async () => {
+		const result = await check({ cwd: fixture('feature-locales') })
 		expect(result.issues, JSON.stringify(result.issues, null, 2)).toEqual([])
 		expect(result.stats.catalogFiles).toBe(4)
 		expect(result.stats.sourceKeys).toBe(3)
 	})
 
-	it('lets a config file override a preset and lets the CLI preset win', async () => {
+	it('lets a config file override the default preset', async () => {
 		await withProject({
 			'i18n-check.config.json': JSON.stringify({
-				preset: 'denamo',
 				rules: { unused: 'off' },
+				functions: ['i18n.t'],
 			}),
 		}, async (dir) => {
 			const fromFile = await resolveConfig(dir)
-			expect(fromFile.preset).toBe('denamo')
+			expect(fromFile.preset).toBe('default')
 			expect(fromFile.rules.unused).toBe('off')
 			expect(fromFile.rules.missing).toBe('error')
-			expect(fromFile.functions).toContain('generateEnumOptions')
+			expect(fromFile.functions).toEqual(['i18n.t'])
 
 			const flagged = await resolveConfig(dir, { preset: 'default' })
 			expect(flagged.preset).toBe('default')
 			expect(flagged.rules.unused).toBe('off')
-			expect(flagged.functions).toEqual(['t', 'i18n.t', 'i18next.t', '$t'])
+			expect(flagged.functions).toEqual(['i18n.t'])
 		})
 	})
 
 	it('overlays an inline config on the selected preset', () => {
 		const resolved = applyUserConfig(
-			{ preset: 'denamo', rules: { unused: 'error', missing: 'error', parity: 'error', placeholderMismatch: 'error', placeholderSyntax: 'error', missingParams: 'error', keyConvention: 'error', indentation: 'error', wrongLanguage: 'error' }, localeGlobs: [], sourceGlobs: [], ignoreGlobs: [], functions: [], namespace: 'none', placeholderSyntax: 'single-brace', allowedLowercasePrefixes: [], expectedIndentation: 4, scriptByLocale: {}, skipDirectories: [] },
+			{ preset: 'default', rules: { unused: 'error', missing: 'error', parity: 'error', placeholderMismatch: 'error', placeholderSyntax: 'error', missingParams: 'error', keyConvention: 'error', indentation: 'error', wrongLanguage: 'error', icu: 'off' }, localeGlobs: [], sourceGlobs: [], ignoreGlobs: [], functions: [], namespace: 'none', placeholderSyntax: 'single-brace', allowedLowercasePrefixes: [], expectedIndentation: 4, scriptByLocale: {}, ignoreKeys: [], skipDirectories: [] },
 			{ rules: { indentation: 'off' } },
 		)
 		expect(resolved.rules.indentation).toBe('off')

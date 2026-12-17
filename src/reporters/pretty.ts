@@ -15,6 +15,11 @@ export function renderPretty(result: CheckResult): string {
 		`Translation calls: ${result.stats.calls}`,
 		'',
 	]
+	const checked = result.stats.checkedRules ?? []
+	if (checked.length > 0) {
+		lines.push(checked.map((rule) => `${rule} ${result.stats.issuesByRule[rule] ?? 0}`).join(', '))
+		lines.push('')
+	}
 
 	if (result.issues.length === 0) {
 		lines.push(paint('32', 'No issues.'))

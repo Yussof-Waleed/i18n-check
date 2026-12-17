@@ -1,6 +1,7 @@
 import { extractPlaceholders, stylesInValue } from '../locale.js'
 import { resolveSourceMessage } from '../loadCatalogs.js'
 import type { Catalog, ExtractedCall, Issue, PlaceholderStyle } from '../types.js'
+import { icuVariableNames } from './icu.js'
 
 const INVALID_DOUBLE = /\{\{+(\w+)\}+\}/g
 const INVALID_SPACED = /\{\s+(\w+)\s*\}|\{\s*(\w+)\s+\}/g
@@ -11,11 +12,11 @@ export function placeholderMismatchIssues(catalog: Catalog, style: PlaceholderSt
 	for (const [id, byLocale] of catalog.byId) {
 		const source = byLocale.get(catalog.sourceLocale)
 		if (!source) continue
-		const sourceNames = extractPlaceholders(source.value, style).sort()
+		const sourceNames = namesFor(source.value, style).sort()
 		const mismatches: string[] = []
 		for (const [locale, message] of byLocale) {
 			if (locale === catalog.sourceLocale) continue
-			const names = extractPlaceholders(message.value, style).sort()
+			const names = namesFor(message.value, style).sort()
 			if (names.join('\0') === sourceNames.join('\0')) continue
 			mismatches.push(`${locale} has {${names.join('}, {') || 'none'}}`)
 		}
@@ -56,7 +57,7 @@ export function missingParamIssues(catalog: Catalog, calls: ExtractedCall[], sty
 		if (call.dynamic || call.kind !== 'static' || call.key.includes('${')) continue
 		const message = resolveSourceMessage(catalog, call.key)
 		if (!message) continue
-		const required = extractPlaceholders(message.value, style)
+		const required = namesFor(message.value, style)
 		const passed = call.passedParams ?? []
 		const missing = required.filter((name) => !passed.includes(name))
 		const extra = passed.filter((name) => !required.includes(name))
@@ -86,6 +87,10 @@ export function missingParamIssues(catalog: Catalog, calls: ExtractedCall[], sty
 		}
 	}
 	return issues
+}
+
+function namesFor(value: string, style: PlaceholderStyle): string[] {
+	return icuVariableNames(value) ?? extractPlaceholders(value, style)
 }
 
 function inconsistentStyleIssues(catalog: Catalog, dominant: PlaceholderStyle): Issue[] {

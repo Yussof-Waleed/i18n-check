@@ -5,7 +5,6 @@ import { pathToFileURL } from 'node:url'
 
 import ts from 'typescript'
 
-import { denamoPreset } from './presets/denamo.js'
 import { defaultPreset } from './presets/default.js'
 import type { PresetName, ResolvedConfig, UserConfig } from './types.js'
 
@@ -16,8 +15,14 @@ const CONFIG_FILES = [
 	'i18n-check.config.json',
 ]
 
+export function assertPreset(name: string | undefined): PresetName {
+	if (name === undefined || name === 'default') return 'default'
+	throw new Error(`Unknown preset '${name}'. Use default.`)
+}
+
 export function presetByName(name: PresetName): ResolvedConfig {
-	return name === 'denamo' ? structuredClone(denamoPreset) : structuredClone(defaultPreset)
+	assertPreset(name)
+	return structuredClone(defaultPreset)
 }
 
 export function applyUserConfig(base: ResolvedConfig, user: UserConfig): ResolvedConfig {
@@ -33,6 +38,7 @@ export function applyUserConfig(base: ResolvedConfig, user: UserConfig): Resolve
 	if (user.allowedLowercasePrefixes) next.allowedLowercasePrefixes = user.allowedLowercasePrefixes
 	if (user.expectedIndentation !== undefined) next.expectedIndentation = user.expectedIndentation
 	if (user.scriptByLocale) next.scriptByLocale = { ...base.scriptByLocale, ...user.scriptByLocale }
+	if (user.ignoreKeys) next.ignoreKeys = user.ignoreKeys
 	if (user.rules) next.rules = { ...base.rules, ...user.rules }
 	return next
 }
@@ -86,7 +92,7 @@ function isMissingFile(error: unknown): boolean {
 
 export async function resolveConfig(cwd: string, options: { preset?: PresetName; configPath?: string } = {}): Promise<ResolvedConfig> {
 	const file = await loadUserConfig(cwd, options.configPath)
-	const presetName = options.preset ?? file?.preset ?? 'default'
+	const presetName = assertPreset(options.preset ?? file?.preset)
 	const base = presetByName(presetName)
 	if (!file) return base
 	const { preset: _preset, ...rest } = file

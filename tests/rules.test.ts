@@ -3,13 +3,14 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { check } from '../src/check.js'
-import { denamoLocale, withProject } from './helpers.js'
+import { renderReport } from '../src/reporters/index.js'
+import { featureConfig, indentedLocale, withProject } from './helpers.js'
 
 const users = {
-	'src/features/users/locales/en.json': denamoLocale({
+	'src/features/users/locales/en.json': indentedLocale({
 		Users: { title: 'Title {name}', saved: 'Saved' },
 	}),
-	'src/features/users/locales/ar.json': denamoLocale({
+	'src/features/users/locales/ar.json': indentedLocale({
 		Users: { title: 'عنوان {name}', saved: 'تم الحفظ' },
 	}),
 	'src/features/users/service.ts': `
@@ -21,9 +22,9 @@ const users = {
 }
 
 describe('rules', () => {
-	it('passes a consistent Denamo catalog', async () => {
+	it('passes a consistent feature catalog', async () => {
 		await withProject(users, async (dir) => {
-			const result = await check({ cwd: dir, preset: 'denamo' })
+			const result = await check({ cwd: dir, config: featureConfig })
 			expect(result.issues).toEqual([])
 			expect(result.ok).toBe(true)
 		})
@@ -39,15 +40,15 @@ describe('rules', () => {
 					i18n.t('Stock_Ins.title')
 				}
 			`,
-			'src/features/users/locales/en.json': denamoLocale({
+			'src/features/users/locales/en.json': indentedLocale({
 				Users: { title: 'Title' },
 				StockIns: { title: 'In' },
 			}),
-			'src/features/users/locales/ar.json': denamoLocale({
+			'src/features/users/locales/ar.json': indentedLocale({
 				Users: { title: 'عنوان' },
 			}),
 		}, async (dir) => {
-			const result = await check({ cwd: dir, preset: 'denamo' })
+			const result = await check({ cwd: dir, config: featureConfig })
 			const missing = result.issues.filter((issue) => issue.rule === 'missing')
 			expect(missing.map((issue) => issue.key)).toEqual(expect.arrayContaining(['Users.missing']))
 			expect(missing.find((issue) => issue.key === 'users.title')?.suggestion).toBe('Users.title')
@@ -58,10 +59,10 @@ describe('rules', () => {
 
 	it('reports placeholder, language, convention, unused, and param issues', async () => {
 		await withProject({
-			'src/features/users/locales/en.json': denamoLocale({
+			'src/features/users/locales/en.json': indentedLocale({
 				users: { title: 'Hello {{name}}', extra: 'مرحبا' },
 			}),
-			'src/features/users/locales/ar.json': denamoLocale({
+			'src/features/users/locales/ar.json': indentedLocale({
 				users: { title: 'مرحبا', extra: 'Hello' },
 			}),
 			'src/features/users/service.ts': `
@@ -70,7 +71,7 @@ describe('rules', () => {
 				}
 			`,
 		}, async (dir) => {
-			const result = await check({ cwd: dir, preset: 'denamo' })
+			const result = await check({ cwd: dir, config: featureConfig })
 			const rules = result.issues.map((issue) => issue.rule)
 			expect(rules).toEqual(expect.arrayContaining([
 				'keyConvention',
@@ -85,11 +86,11 @@ describe('rules', () => {
 
 	it('covers dynamic keys and requires localizeValue children', async () => {
 		await withProject({
-			'src/features/users/locales/en.json': denamoLocale({
+			'src/features/users/locales/en.json': indentedLocale({
 				Users: { fields: { name: 'Name' } },
 				enums: { Status: { active: 'Active' } },
 			}),
-			'src/features/users/locales/ar.json': denamoLocale({
+			'src/features/users/locales/ar.json': indentedLocale({
 				Users: { fields: { name: 'اسم' } },
 				enums: { Status: { active: 'نشط' } },
 			}),
@@ -101,7 +102,7 @@ describe('rules', () => {
 				}
 			`,
 		}, async (dir) => {
-			const result = await check({ cwd: dir, preset: 'denamo' })
+			const result = await check({ cwd: dir, config: featureConfig })
 			expect(result.issues.filter((issue) => issue.rule === 'unused')).toEqual([])
 			expect(result.issues.filter((issue) => issue.rule === 'missing').map((issue) => issue.key)).toEqual(['enums.Missing'])
 		})
@@ -110,14 +111,14 @@ describe('rules', () => {
 	it('removes unused keys from every locale when --fix is set', async () => {
 		await withProject({
 			...users,
-			'src/features/users/locales/en.json': denamoLocale({
+			'src/features/users/locales/en.json': indentedLocale({
 				Users: { title: 'Title {name}', saved: 'Saved', extra: 'Extra' },
 			}),
-			'src/features/users/locales/ar.json': denamoLocale({
+			'src/features/users/locales/ar.json': indentedLocale({
 				Users: { title: 'عنوان {name}', saved: 'تم الحفظ', extra: 'إضافي' },
 			}),
 		}, async (dir) => {
-			const result = await check({ cwd: dir, preset: 'denamo', fix: true })
+			const result = await check({ cwd: dir, config: featureConfig, fix: true })
 			expect(result.issues.filter((issue) => issue.rule === 'unused')).toEqual([])
 			expect(result.fixesApplied).toBeGreaterThan(0)
 			const en = await readFile(join(dir, 'src/features/users/locales/en.json'), 'utf8')
@@ -141,6 +142,59 @@ describe('rules', () => {
 			expect(missing?.message).toMatch(/more than one namespace/)
 			expect(missing?.suggestion).toContain('common:save')
 			expect(missing?.suggestion).toContain('admin:save')
+		})
+	})
+
+	it('treats plural suffixes as used and ignores listed keys', async () => {
+		await withProject({
+			'locales/en.json': JSON.stringify({ item_one: 'One', item_other: 'Many', extra: 'No', draft: 'Later' }),
+			'locales/ar.json': JSON.stringify({ item_one: 'واحد', item_other: 'كثير', extra: 'لا', draft: 'لاحقا' }),
+			'src/app.ts': 'export function render(t: (key: string) => string) { t(\'item\') }\n',
+		}, async (dir) => {
+			const result = await check({ cwd: dir, config: { ignoreKeys: ['draft'] } })
+			expect(result.issues.filter((issue) => issue.rule === 'unused').map((issue) => issue.key)).toEqual(['extra'])
+			expect(renderReport(result, 'pretty')).toContain('unused 1')
+			expect(renderReport(result, 'pretty')).toContain('icu 0')
+		})
+	})
+
+	it('treats a string context as a used key', async () => {
+		await withProject({
+			'locales/en.json': JSON.stringify({
+				item_male: 'Male',
+				item_male_other: 'Males',
+				item_female: 'Female',
+			}),
+			'locales/ar.json': JSON.stringify({
+				item_male: 'ذكر',
+				item_male_other: 'ذكور',
+				item_female: 'أنثى',
+			}),
+			'src/app.ts': 'export function render(t: (key: string, options?: Record<string, unknown>) => string) { t(\'item\', { context: \'male\' }) }\n',
+		}, async (dir) => {
+			const result = await check({ cwd: dir })
+			expect(result.issues.filter((issue) => issue.rule === 'unused').map((issue) => issue.key)).toEqual(['item_female'])
+		})
+	})
+
+	it('reports empty strings, ICU syntax, and shape mismatches', async () => {
+		await withProject({
+			'locales/en.json': JSON.stringify({
+				title: '',
+				count: '{count, plural, one {# item}',
+				label: 'Label',
+			}),
+			'locales/ar.json': JSON.stringify({
+				title: '',
+				count: '{count, plural, one {# عنصر} other {# عناصر}}',
+				label: { text: 'عنوان' },
+			}),
+			'src/app.ts': 'export function render(t: (key: string) => string) { t(\'title\') }\n',
+		}, async (dir) => {
+			const result = await check({ cwd: dir })
+			expect(result.issues.some((issue) => issue.rule === 'missing' && issue.key === 'title' && issue.message.includes('empty'))).toBe(true)
+			expect(result.issues.some((issue) => issue.rule === 'icu' && issue.key === 'count')).toBe(true)
+			expect(result.issues.some((issue) => issue.rule === 'parity' && issue.key === 'label' && issue.message.includes('object'))).toBe(true)
 		})
 	})
 })

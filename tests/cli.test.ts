@@ -4,11 +4,11 @@ import { parseArgs } from '../src/cli.js'
 
 describe('cli args', () => {
 	it('parses flags', () => {
-		expect(parseArgs(['--fix', '--watch', '--preset', 'denamo', '--format', 'json', '--config', 'cfg.json'])).toEqual({
+		expect(parseArgs(['--fix', '--watch', '--preset', 'default', '--format', 'json', '--config', 'cfg.json'])).toEqual({
 			help: false,
 			fix: true,
 			watch: true,
-			preset: 'denamo',
+			preset: 'default',
 			format: 'json',
 			configPath: 'cfg.json',
 		})

@@ -10,8 +10,9 @@ export type RuleName =
 	| 'indentation'
 	| 'wrongLanguage'
 	| 'missingParams'
+	| 'icu'
 
-export type PresetName = 'default' | 'denamo'
+export type PresetName = 'default'
 
 export type PlaceholderStyle = 'single-brace' | 'double-brace' | 'dollar'
 
@@ -33,6 +34,7 @@ export type ExtractedCall = {
 	dynamic: boolean
 	coversPrefix: boolean
 	passedParams?: string[]
+	context?: string
 }
 
 export type CatalogFile = {
@@ -89,6 +91,7 @@ export type CheckStats = {
 	sourceFiles: number
 	calls: number
 	issuesByRule: Partial<Record<RuleName, number>>
+	checkedRules?: RuleName[]
 	errorCount: number
 	warningCount: number
 }
@@ -115,6 +118,7 @@ export type UserConfig = {
 	allowedLowercasePrefixes?: string[]
 	expectedIndentation?: number
 	scriptByLocale?: Record<string, ScriptKind>
+	ignoreKeys?: string[]
 	rules?: Partial<Record<RuleName, Severity>>
 }
 
@@ -131,6 +135,7 @@ export type ResolvedConfig = {
 	allowedLowercasePrefixes: string[]
 	expectedIndentation: number
 	scriptByLocale: Record<string, ScriptKind>
+	ignoreKeys: string[]
 	rules: Record<RuleName, Severity>
 	skipDirectories: string[]
 }

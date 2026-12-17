@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
-import { denamoPreset } from '../src/presets/denamo.js'
 import { defaultPreset } from '../src/presets/default.js'
 import { extractCalls, parseFunctionSpecs } from '../src/scan.js'
 
-const denamo = parseFunctionSpecs(denamoPreset.functions)
+const featureCalls = parseFunctionSpecs([
+	'i18n.t',
+	'localize',
+	'localizeValue',
+	'generateEnumOptions',
+	'getMessage',
+	'buildMessage',
+])
 const defaults = parseFunctionSpecs(defaultPreset.functions)
 
-function keys(code: string, specs = denamo) {
+function keys(code: string, specs = featureCalls) {
 	return extractCalls(code, 'src/features/users/service.ts', specs)
 }
 
@@ -38,7 +44,7 @@ describe('call extraction', () => {
 		expect([...dynamicPatterns]).toEqual(['Users.fields'])
 	})
 
-	it('extracts Denamo helpers', () => {
+	it('extracts localize, enum, and message helpers', () => {
 		const { calls, dynamicPatterns } = keys(`
 			generateEnumOptions(Status, 'enums.status')
 			localize('Users', 'messages.success')
@@ -91,5 +97,41 @@ describe('call extraction', () => {
 			'Key.no',
 			'Key.message',
 		])
+	})
+
+	it('reads JSX i18nKey and next-intl useTranslations bindings', () => {
+		const { calls } = extractCalls(`
+			export function Page() {
+				const t = useTranslations('Home')
+				return <Trans i18nKey="save">{t('title')}</Trans>
+			}
+		`, 'src/page.tsx', defaults)
+		expect(calls.map((call) => call.key)).toEqual(['save', 'Home.title'])
+	})
+
+	it('reads useTranslation namespaces and a string context option', () => {
+		const { calls } = extractCalls(`
+			export function Page() {
+				const { t } = useTranslation('common')
+				const { t: tAdmin } = useTranslation(['admin', 'shared'])
+				t('save')
+				tAdmin('title')
+				t('item', { context: 'male', count: 2 })
+			}
+		`, 'src/page.tsx', defaults)
+		expect(calls.map((call) => call.key)).toEqual(['common:save', 'admin:title', 'common:item'])
+		expect(calls[2]?.context).toBe('male')
+	})
+
+	it('reads Vue script calls and template $t calls', () => {
+		const { calls } = extractCalls(`<script setup>
+t('scriptKey')
+</script>
+<template>
+  <p>{{ $t('templateKey') }}</p>
+</template>
+`, 'src/App.vue', defaults)
+		expect(calls.map((call) => call.key)).toEqual(['scriptKey', 'templateKey'])
+		expect(calls.find((call) => call.key === 'templateKey')?.line).toBe(5)
 	})
 })

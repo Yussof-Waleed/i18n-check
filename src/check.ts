@@ -1,10 +1,10 @@
 import { isIgnored, listRelativeFiles } from './glob.js'
-import { applyUserConfig, presetByName, resolveConfig } from './config.js'
+import { applyUserConfig, assertPreset, presetByName, resolveConfig } from './config.js'
 import { applyFixes } from './fix.js'
 import { loadCatalog } from './loadCatalogs.js'
 import { runRules } from './rules/run.js'
 import { scanSources } from './scan.js'
-import type { CheckResult, CheckStats, Issue, PresetName, RuleName, UserConfig } from './types.js'
+import type { CheckResult, CheckStats, Issue, PresetName, RuleName, Severity, UserConfig } from './types.js'
 
 export type CheckOptions = {
 	cwd?: string
@@ -29,7 +29,7 @@ export async function check(options: CheckOptions = {}): Promise<CheckResult> {
 
 async function resolveOptions(cwd: string, options: CheckOptions) {
 	if (options.config && !options.configPath) {
-		const presetName = options.preset ?? options.config.preset ?? 'default'
+		const presetName = assertPreset(options.preset ?? options.config.preset)
 		const { preset: _preset, ...rest } = options.config
 		return applyUserConfig(presetByName(presetName), rest)
 	}
@@ -49,12 +49,12 @@ async function analyze(cwd: string, config: Awaited<ReturnType<typeof resolveOpt
 			severity: 'error',
 			message: 'No JSON locale catalogs found. Add locale files or set localeGlobs in i18n-check.config.json.',
 		}
-		return summarize(catalog, { fileCount: 0, calls: [] }, [issue], 0)
+		return summarize(catalog, { fileCount: 0, calls: [] }, [issue], 0, config.rules)
 	}
 
 	const scan = await scanSources(cwd, files, config)
 	const issues = runRules(config, catalog, scan.calls, scan.dynamicPatterns)
-	return summarize(catalog, scan, issues, 0)
+	return summarize(catalog, scan, issues, 0, config.rules)
 }
 
 function summarize(
@@ -62,6 +62,7 @@ function summarize(
 	scan: { fileCount: number; calls: unknown[] },
 	issues: Issue[],
 	fixesApplied: number,
+	rules: Record<RuleName, Severity>,
 ): CheckResult {
 	const issuesByRule: Partial<Record<RuleName, number>> = {}
 	let errorCount = 0
@@ -78,6 +79,7 @@ function summarize(
 		sourceFiles: scan.fileCount,
 		calls: scan.calls.length,
 		issuesByRule,
+		checkedRules: (Object.keys(rules) as RuleName[]).filter((rule) => rules[rule] !== 'off'),
 		errorCount,
 		warningCount,
 	}

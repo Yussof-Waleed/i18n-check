@@ -118,7 +118,7 @@ describe('locale helpers', () => {
 		expect(hasEnglishText('{name}')).toBe(false)
 	})
 
-	it('applies Denamo prefix exceptions and dynamic coverage', () => {
+	it('applies lowercase prefix exceptions and dynamic coverage', () => {
 		expect(isAllowedLowercasePrefix('enums', ['enums', 'errors'])).toBe(true)
 		expect(isAllowedLowercasePrefix('users', ['enums', 'errors'])).toBe(false)
 		expect(startsWithLowercase('users')).toBe(true)

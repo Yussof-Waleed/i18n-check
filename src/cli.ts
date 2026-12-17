@@ -30,7 +30,7 @@ export function parseArgs(argv: string[]): CliArgs {
 		else if (arg === '--format') args.format = readValue(argv, ++index, '--format') as ReportFormat
 		else throw new Error(`Unknown argument: ${arg ?? ''}`)
 	}
-	if (args.preset && args.preset !== 'default' && args.preset !== 'denamo') {
+	if (args.preset && args.preset !== 'default') {
 		throw new Error(`Unknown preset '${args.preset}'. Use default.`)
 	}
 	if (args.format && args.format !== 'pretty' && args.format !== 'github' && args.format !== 'json') {

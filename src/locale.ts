@@ -48,6 +48,33 @@ export function getNestedValue(obj: LocaleData, keyPath: string): string | undef
 	return typeof current === 'string' ? current : undefined
 }
 
+export function getNestedRaw(obj: LocaleData, keyPath: string): unknown {
+	if (!keyPath) return undefined
+	let current: unknown = obj
+	for (const part of keyPath.split('.')) {
+		if (!current || typeof current !== 'object' || Array.isArray(current)) return undefined
+		const record = current as Record<string, unknown>
+		if (!Object.prototype.hasOwnProperty.call(record, part)) return undefined
+		current = record[part]
+	}
+	return current
+}
+
+export function isIgnoredKey(key: string, patterns: readonly string[]): boolean {
+	if (!key || patterns.length === 0) return false
+	const local = key.includes(':') ? key.slice(key.indexOf(':') + 1) : key
+	for (const pattern of patterns) {
+		const prefix = pattern.endsWith('.*') ? pattern.slice(0, -2) : pattern
+		if (!prefix) continue
+		if (matchesPrefix(key, prefix) || matchesPrefix(local, prefix)) return true
+	}
+	return false
+}
+
+function matchesPrefix(key: string, prefix: string): boolean {
+	return key === prefix || key.startsWith(`${prefix}.`) || key.startsWith(`${prefix}:`)
+}
+
 export function removeKeyFromObject(obj: LocaleData | null, keyPath: string[]): boolean {
 	if (!obj || typeof obj !== 'object' || keyPath.length === 0) {
 		return false

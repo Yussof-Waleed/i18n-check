@@ -25,6 +25,8 @@ const SPECIAL_MODES: Record<string, FunctionMode> = {
 
 type ConstBindings = Map<string, Map<string, string>>
 
+type TranslationBinding = { namespace: string; separator: '.' | ':' }
+
 export type ScanResult = {
 	calls: ExtractedCall[]
 	dynamicPatterns: Set<string>
@@ -70,20 +72,90 @@ export async function scanSources(root: string, files: readonly string[], config
 }
 
 export function extractCalls(content: string, filePath: string, specs: readonly FunctionSpec[]): { calls: ExtractedCall[]; dynamicPatterns: Set<string> } {
+	if (extname(filePath) === '.vue') return extractVueCalls(content, filePath, specs)
+
 	const calls: ExtractedCall[] = []
 	const dynamicPatterns = new Set<string>()
 	const scriptKind = extname(filePath) === '.tsx' || extname(filePath) === '.jsx' ? ts.ScriptKind.TSX : ts.ScriptKind.TS
 	const sourceFile = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true, scriptKind)
 	const constBindings = collectConstBindings(sourceFile)
+	const translationBindings = collectTranslationBindings(sourceFile)
 
 	const visit = (node: ts.Node): void => {
 		if (ts.isCallExpression(node)) {
-			recordCall(node, sourceFile, filePath, specs, constBindings, calls, dynamicPatterns)
+			recordCall(node, sourceFile, filePath, specs, constBindings, translationBindings, calls, dynamicPatterns)
+		} else if (ts.isJsxAttribute(node)) {
+			recordJsxKey(node, sourceFile, filePath, calls, dynamicPatterns)
 		}
 		ts.forEachChild(node, visit)
 	}
 	visit(sourceFile)
 	return { calls, dynamicPatterns }
+}
+
+function extractVueCalls(content: string, filePath: string, specs: readonly FunctionSpec[]): { calls: ExtractedCall[]; dynamicPatterns: Set<string> } {
+	const calls: ExtractedCall[] = []
+	const dynamicPatterns = new Set<string>()
+	const script = tagBody(content, 'script')
+	if (script) {
+		const padded = padTo(content, script.start) + script.body
+		const parsed = extractCalls(padded, `${filePath}.ts`, specs)
+		for (const call of parsed.calls) calls.push({ ...call, file: filePath })
+		for (const pattern of parsed.dynamicPatterns) dynamicPatterns.add(pattern)
+	}
+	const template = tagBody(content, 'template')
+	if (template) {
+		const parsed = templateCalls(content, template.body, template.start, filePath)
+		calls.push(...parsed.calls)
+		for (const pattern of parsed.dynamicPatterns) dynamicPatterns.add(pattern)
+	}
+	return { calls, dynamicPatterns }
+}
+
+function tagBody(content: string, tag: string): { body: string; start: number } | undefined {
+	const open = new RegExp(`<${tag}\\b[^>]*>`, 'i').exec(content)
+	if (!open) return undefined
+	const start = open.index + open[0].length
+	const close = new RegExp(`</${tag}>`, 'i').exec(content.slice(start))
+	if (!close) return undefined
+	return { body: content.slice(start, start + close.index), start }
+}
+
+function padTo(content: string, index: number): string {
+	let pad = ''
+	for (let cursor = 0; cursor < index; cursor += 1) {
+		pad += content[cursor] === '\n' ? '\n' : ' '
+	}
+	return pad
+}
+
+function templateCalls(content: string, template: string, start: number, filePath: string): { calls: ExtractedCall[]; dynamicPatterns: Set<string> } {
+	const calls: ExtractedCall[] = []
+	const dynamicPatterns = new Set<string>()
+	const pattern = /(?:\$t|\bt)\(\s*(['"`])([\s\S]*?)\1/g
+	let match: RegExpExecArray | null
+	while ((match = pattern.exec(template)) !== null) {
+		const raw = match[2] ?? ''
+		const dynamic = raw.includes('${')
+		const key = dynamic ? raw.split('${')[0]?.replace(/\.+$/, '') ?? '' : raw
+		if (!key && !dynamic) continue
+		const at = lineColumn(content, start + match.index)
+		const position = { file: filePath, line: at.line, column: at.column, text: match[0] }
+		if (dynamic) {
+			dynamicPatterns.add(key)
+			calls.push({ ...position, key, kind: 'dynamic', dynamic: true, coversPrefix: true })
+		} else {
+			calls.push({ ...position, key, kind: 'static', dynamic: false, coversPrefix: false })
+		}
+	}
+	return { calls, dynamicPatterns }
+}
+
+function lineColumn(content: string, index: number): { line: number; column: number } {
+	const before = content.slice(0, index)
+	const line = before.split('\n').length
+	const column = index - before.lastIndexOf('\n')
+	return { line, column }
 }
 
 function recordCall(
@@ -92,10 +164,17 @@ function recordCall(
 	filePath: string,
 	specs: readonly FunctionSpec[],
 	constBindings: ConstBindings,
+	translationBindings: Map<string, TranslationBinding>,
 	calls: ExtractedCall[],
 	dynamicPatterns: Set<string>,
 ): void {
-	const spec = specs.find((candidate) => matchesCallee(node.expression, candidate))
+	const callee = node.expression
+	let bound: TranslationBinding | undefined
+	let spec = specs.find((candidate) => matchesCallee(callee, candidate))
+	if (ts.isIdentifier(callee)) {
+		bound = translationBindings.get(callee.text)
+		if (bound) spec = { raw: 't', name: callee.text, mode: 'key' }
+	}
 	if (!spec || node.arguments.length === 0) return
 
 	const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
@@ -141,19 +220,49 @@ function recordCall(
 
 	const value = readString(node.arguments[0])
 	if (!value) return
+	const key = bound ? prefixNamespace(bound.namespace, value.value, bound.separator) : value.value
+	if (value.dynamic) {
+		dynamicPatterns.add(key)
+		calls.push({ ...position, key, kind: 'dynamic', dynamic: true, coversPrefix: true })
+		return
+	}
+	calls.push({
+		...position,
+		key,
+		kind: 'static',
+		dynamic: false,
+		coversPrefix: false,
+		passedParams: readParams(node.arguments[1]),
+		context: readContext(node.arguments[1]),
+	})
+}
+
+function recordJsxKey(
+	node: ts.JsxAttribute,
+	sourceFile: ts.SourceFile,
+	filePath: string,
+	calls: ExtractedCall[],
+	dynamicPatterns: Set<string>,
+): void {
+	if (!ts.isIdentifier(node.name) || node.name.text !== 'i18nKey' || !node.initializer) return
+	const initializer = ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer
+	const value = readString(initializer)
+	if (!value) return
+	const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+	const text = node.getText(sourceFile).trim().split('\n')[0] ?? ''
+	const position = { file: filePath, line: line + 1, column: character + 1, text }
 	if (value.dynamic) {
 		dynamicPatterns.add(value.value)
 		calls.push({ ...position, key: value.value, kind: 'dynamic', dynamic: true, coversPrefix: true })
 		return
 	}
-	calls.push({
-		...position,
-		key: value.value,
-		kind: 'static',
-		dynamic: false,
-		coversPrefix: false,
-		passedParams: readParams(node.arguments[1]),
-	})
+	calls.push({ ...position, key: value.value, kind: 'static', dynamic: false, coversPrefix: false })
+}
+
+function prefixNamespace(namespace: string, key: string, separator: '.' | ':'): string {
+	if (!key) return namespace
+	if (key === namespace || key.startsWith(`${namespace}.`) || key.startsWith(`${namespace}:`)) return key
+	return `${namespace}${separator}${key}`
 }
 
 function recordLocalizeValue(
@@ -236,6 +345,63 @@ function resolveArg(node: ts.Node | undefined, bindings: ConstBindings): string 
 		return bindings.get(node.expression.text)?.get(node.name.text) ?? null
 	}
 	return null
+}
+
+function collectTranslationBindings(sourceFile: ts.SourceFile): Map<string, TranslationBinding> {
+	const bindings = new Map<string, TranslationBinding>()
+	const visit = (node: ts.Node): void => {
+		if (ts.isVariableStatement(node)) {
+			for (const decl of node.declarationList.declarations) {
+				if (!decl.initializer || !ts.isCallExpression(decl.initializer)) continue
+				const callee = decl.initializer.expression
+				if (!ts.isIdentifier(callee)) continue
+				const namespace = readNamespaceArg(decl.initializer.arguments[0])
+				if (!namespace) continue
+				if (callee.text === 'useTranslations' && ts.isIdentifier(decl.name)) {
+					bindings.set(decl.name.text, { namespace, separator: '.' })
+				} else if (callee.text === 'useTranslation') {
+					bindTranslationName(decl.name, namespace, bindings)
+				}
+			}
+		}
+		ts.forEachChild(node, visit)
+	}
+	visit(sourceFile)
+	return bindings
+}
+
+function readNamespaceArg(node: ts.Expression | undefined): string | undefined {
+	const direct = readString(node)
+	if (direct && !direct.dynamic) return direct.value
+	if (!node || !ts.isArrayLiteralExpression(node) || node.elements.length === 0) return undefined
+	const first = readString(node.elements[0])
+	if (!first || first.dynamic) return undefined
+	return first.value
+}
+
+function bindTranslationName(name: ts.BindingName, namespace: string, bindings: Map<string, TranslationBinding>): void {
+	if (!ts.isObjectBindingPattern(name)) return
+	for (const element of name.elements) {
+		const property = element.propertyName
+		const sourceName = property && ts.isIdentifier(property)
+			? property.text
+			: ts.isIdentifier(element.name) ? element.name.text : undefined
+		if (sourceName !== 't' || !ts.isIdentifier(element.name)) continue
+		bindings.set(element.name.text, { namespace, separator: ':' })
+	}
+}
+
+function readContext(node: ts.Node | undefined): string | undefined {
+	if (!node || !ts.isObjectLiteralExpression(node)) return undefined
+	for (const prop of node.properties) {
+		if (!ts.isPropertyAssignment(prop)) continue
+		const name = prop.name
+		const property = ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : undefined
+		if (property !== 'context') continue
+		const value = readString(prop.initializer)
+		if (value && !value.dynamic) return value.value
+	}
+	return undefined
 }
 
 function collectConstBindings(sourceFile: ts.SourceFile): ConstBindings {

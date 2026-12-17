@@ -2,9 +2,9 @@
 
 Validates JSON i18n catalogs against translation calls in JavaScript and TypeScript.
 
-Reports missing keys, keys missing from a locale, placeholder mismatches, missing interpolation arguments, and unused strings. Reads catalog files and source. Does not start an i18n runtime.
+Reports missing keys, keys missing from a locale, placeholder mismatches, missing interpolation arguments, unused strings, and invalid ICU messages. Reads catalog files and source. Does not start an i18n runtime.
 
-Works with i18next, next-intl, vue-i18n, and plain `t()` calls.
+Works with i18next, next-intl, vue-i18n, and plain `t()` calls. A project does not need a locale path or an ESLint config. An empty string is not a translation.
 
 ## Install
 
@@ -28,7 +28,7 @@ With no config, the first matching layout is used:
 
 `{locale}` is the locale code (`en`, `ar`, `en-US`).
 
-Source files are `**/*.{ts,tsx,js,jsx}`. Skipped paths: `**/*.d.ts`, `node_modules`, `dist`, `build`, `.git`, `coverage`.
+Source files are `**/*.{ts,tsx,js,jsx,vue}`. Skipped paths: `**/*.d.ts`, `node_modules`, `dist`, `build`, `.git`, `coverage`.
 
 ## Calls
 
@@ -36,7 +36,13 @@ Default callees: `t`, `i18n.t`, `i18next.t`, `$t`.
 
 `t('common:save')` matches key `save` in `common.json`. `t('save')` matches that key when it exists in only one namespace.
 
-Placeholder style is taken from the catalogs: `{name}`, `{{name}}`, or `${name}`.
+`t('item')` also uses `item_zero`, `item_one`, `item_two`, `item_few`, `item_many`, and `item_other`. `t('item', { context: 'male' })` also uses `item_male` and `item_male_other`.
+
+`<Trans i18nKey="save" />` is a use of `save`. `const t = useTranslations('Home')` makes `t('title')` resolve to `Home.title`. `const { t } = useTranslation('common')` makes `t('save')` resolve to `common:save`. The first string in `useTranslation(['common', 'shared'])` is the namespace.
+
+In a `.vue` file, calls in `<script>` are parsed as TypeScript. `$t('...')` and `t('...')` in `<template>` are read from the template text.
+
+Placeholder style is taken from the catalogs: `{name}`, `{{name}}`, or `${name}`. A message that uses ICU `plural`, `select`, or `selectordinal` is checked as ICU, and its placeholder names come from that message.
 
 ## CLI
 
@@ -83,6 +89,7 @@ export default {
     en: 'latin',
     ar: 'arabic',
   },
+  ignoreKeys: ['draft', 'draft.*'],
   allowedLowercasePrefixes: [],
   rules: {
     unused: 'error',
@@ -97,6 +104,8 @@ export default {
 
 `scriptByLocale` values are `latin` or `arabic`.
 
+`ignoreKeys` entries are key prefixes. `draft` and `draft.*` skip `missing`, `parity`, and `unused` for that key and its children.
+
 `sourceLocale` defaults to `en` when that locale exists, otherwise the first discovered locale.
 
 Each rule is `off`, `warning`, or `error`.
@@ -110,6 +119,7 @@ Each rule is `off`, `warning`, or `error`.
 - `keyConvention` (off). A key prefix is not PascalCase. Prefixes in `allowedLowercasePrefixes` are exempt.
 - `indentation` (off). JSON indentation is not `expectedIndentation`.
 - `wrongLanguage` (off). Text does not match `scriptByLocale`.
+- `icu` (warning). An ICU `plural`, `select`, or `selectordinal` message does not parse. Other messages are left alone.
 
 ## Library
 

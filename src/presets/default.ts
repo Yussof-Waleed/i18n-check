@@ -3,7 +3,7 @@ import type { ResolvedConfig } from '../types.js'
 export const defaultPreset: ResolvedConfig = {
 	preset: 'default',
 	localeGlobs: [],
-	sourceGlobs: ['**/*.{ts,tsx,js,jsx}'],
+	sourceGlobs: ['**/*.{ts,tsx,js,jsx,vue}'],
 	ignoreGlobs: ['**/*.d.ts'],
 	functions: ['t', 'i18n.t', 'i18next.t', '$t'],
 	namespace: 'auto',
@@ -11,6 +11,7 @@ export const defaultPreset: ResolvedConfig = {
 	allowedLowercasePrefixes: [],
 	expectedIndentation: 2,
 	scriptByLocale: {},
+	ignoreKeys: [],
 	skipDirectories: ['node_modules', 'dist', 'build', '.git', 'coverage'],
 	rules: {
 		missing: 'error',
@@ -22,5 +23,6 @@ export const defaultPreset: ResolvedConfig = {
 		indentation: 'off',
 		wrongLanguage: 'off',
 		missingParams: 'error',
+		icu: 'warning',
 	},
 }
