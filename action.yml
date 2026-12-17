@@ -1,5 +1,5 @@
 name: i18n-check
-description: Validate JSON i18n catalogs against translation calls
+description: Validate JSON i18n catalogs against translation calls. Missing keys, locale parity, placeholders, unused strings.
 inputs:
   working-directory:
     description: Project directory to check

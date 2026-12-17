@@ -1,54 +1,89 @@
 # i18n-check
 
-Repo-agnostic checker for JSON translation catalogs. It finds locale files, scans JS/TS calls, and reports missing keys, locale drift, placeholder mistakes, and unused copy.
+Validates JSON i18n catalogs against translation calls in JavaScript and TypeScript.
 
-The npm package is [`@yussofwaleed/i18n-check`](https://www.npmjs.com/package/@yussofwaleed/i18n-check). The unscoped name `i18n-check` is already taken. The command is still `i18n-check`.
+Reports missing keys, keys missing from a locale, placeholder mismatches, missing interpolation arguments, and unused strings. Reads catalog files and source. Does not start an i18n runtime.
 
-## Use it
+Works with i18next, next-intl, vue-i18n, and plain `t()` calls.
 
-No config is required for the usual layouts:
+## Install
 
-- `locales/en.json` next to `locales/ar.json`
-- `locales/en/**/*.json` (i18next, filename is the namespace)
-- `messages/en.json` (next-intl)
+```bash
+npm install --save-dev @yussofwaleed/i18n-check
+```
 
 ```bash
 npx @yussofwaleed/i18n-check
 ```
 
-From a checkout of this repo:
+Node 18 or newer.
+
+## Catalogs
+
+With no config, the first matching layout is used:
+
+- `**/locales/{locale}.json` — one file per locale
+- `**/locales/{locale}/**/*.json` — one directory per locale; the filename is the namespace
+- `**/messages/{locale}.json`
+
+`{locale}` is the locale code (`en`, `ar`, `en-US`).
+
+Source files are `**/*.{ts,tsx,js,jsx}`. Skipped paths: `**/*.d.ts`, `node_modules`, `dist`, `build`, `.git`, `coverage`.
+
+## Calls
+
+Default callees: `t`, `i18n.t`, `i18next.t`, `$t`.
+
+`t('common:save')` matches key `save` in `common.json`. `t('save')` matches that key when it exists in only one namespace.
+
+Placeholder style is taken from the catalogs: `{name}`, `{{name}}`, or `${name}`.
+
+## CLI
 
 ```bash
-npm install
-npm run build
-node dist/cli.js
+i18n-check
+i18n-check --fix
+i18n-check --watch
+i18n-check --config i18n-check.config.ts
+i18n-check --format pretty|github|json
+i18n-check --preset default
 ```
 
-Default calls are `t()`, `i18n.t()`, `i18next.t()`, and `$t()`. A directory of JSON files per locale uses the filename as the namespace: `common.json` key `save` matches `t('common:save')` and, when that key exists in only one namespace, `t('save')`.
+Exit `0` when there are no error-severity issues. Warnings do not fail the process. Exit `1` when there is an error, or the run failed.
 
-```bash
-npx @yussofwaleed/i18n-check --fix
-npx @yussofwaleed/i18n-check --watch
-npx @yussofwaleed/i18n-check --format json
-npx @yussofwaleed/i18n-check --format github
-```
+`--fix` removes unused keys and rewrites JSON indentation. It does not prompt. A terminal run without `--fix` asks before applying those fixes. `CI` or a non-TTY skips the prompt.
 
-Exit code `0` means there are no error-severity issues. Warnings do not fail the process. `--fix` removes unused keys and rewrites JSON indentation, and it does not prompt. In a terminal, a plain run asks before applying those fixes. `CI` or a non-TTY skips the prompt.
+`GITHUB_ACTIONS` selects GitHub annotations. Otherwise the reporter is `pretty`.
 
-## Config
+## Configuration
 
-Create `i18n-check.config.ts`, `.mjs`, or `.json`. Later layers win: built-in default, then the preset, then this file, then CLI flags.
+First file found:
+
+- `i18n-check.config.ts`
+- `i18n-check.config.mjs`
+- `i18n-check.config.js`
+- `i18n-check.config.json`
+
+`--config` selects a different path.
+
+Merge order: built-in defaults, then the preset, then the config file. `--preset` overrides the preset named in the file.
 
 ```ts
 export default {
-  preset: 'default',
   locales: ['en', 'ar'],
   sourceLocale: 'en',
   localeGlobs: ['src/**/locales/{locale}.json'],
   sourceGlobs: ['src/**/*.{ts,tsx}'],
-  functions: ['i18n.t', 't'],
+  ignoreGlobs: ['**/*.d.ts'],
+  functions: ['t', 'i18n.t'],
   namespace: 'auto',
   placeholderSyntax: 'auto',
+  expectedIndentation: 2,
+  scriptByLocale: {
+    en: 'latin',
+    ar: 'arabic',
+  },
+  allowedLowercasePrefixes: [],
   rules: {
     unused: 'error',
     indentation: 'off',
@@ -56,42 +91,36 @@ export default {
 }
 ```
 
-`{locale}` in a glob is the locale code (`en`, `ar`, `en-US`).
+`namespace` is `auto`, `none`, or `filename`.
 
-Rule names: `missing`, `parity`, `placeholderMismatch`, `placeholderSyntax`, `missingParams`, `unused`, `keyConvention`, `indentation`, `wrongLanguage`. Each is `off`, `warning`, or `error`.
+`placeholderSyntax` is `auto`, `single-brace`, `double-brace`, or `dollar`.
 
-Default severities:
+`scriptByLocale` values are `latin` or `arabic`.
 
-- error: missing keys, locale parity, placeholder names that differ across locales, missing or extra interpolation args
-- warning: placeholder style that does not match the dominant style (`{name}`, `{{name}}`, or `${name}`), unused keys
-- off: PascalCase key prefixes, indentation, script/language checks
+`sourceLocale` defaults to `en` when that locale exists, otherwise the first discovered locale.
 
-## Denamo preset
+Each rule is `off`, `warning`, or `error`.
 
-```bash
-npx @yussofwaleed/i18n-check --preset denamo
-```
-
-This matches the Denamo Gear checker:
-
-- catalogs at `src/features/*/locales/{locale}.json` and `src/locales/{locale}/*.json`
-- calls: `i18n.t`, `localize`, `localizeValue`, `generateEnumOptions`, `getMessage`, `buildMessage`
-- PascalCase key prefixes, with `enums` and `errors` allowed in lowercase
-- `{name}` placeholders
-- Latin text in `en`, Arabic text in `ar`
-- 4-space JSON indentation
-- every rule is an error, including unused keys
-
-Catalog JSON is the source of truth. The preset does not boot an i18n runtime.
+- `missing` (error). A key used in source is absent from the catalog.
+- `parity` (error). A key is missing from a locale.
+- `placeholderMismatch` (error). Placeholder names differ across locales.
+- `missingParams` (error). Call arguments do not match placeholders.
+- `placeholderSyntax` (warning). A value does not use the dominant placeholder style.
+- `unused` (warning). A key is not referenced.
+- `keyConvention` (off). A key prefix is not PascalCase. Prefixes in `allowedLowercasePrefixes` are exempt.
+- `indentation` (off). JSON indentation is not `expectedIndentation`.
+- `wrongLanguage` (off). Text does not match `scriptByLocale`.
 
 ## Library
 
 ```ts
 import { check } from '@yussofwaleed/i18n-check'
 
-const result = await check({ cwd: process.cwd(), preset: 'default' })
+const result = await check()
 if (result.hasErrors) process.exit(1)
 ```
+
+`check` accepts `cwd`, `preset`, `configPath`, `fix`, and `config`.
 
 ## CI
 
@@ -100,20 +129,12 @@ if (result.hasErrors) process.exit(1)
 - uses: Yussof-Waleed/i18n-check@v1
 ```
 
-`GITHUB_ACTIONS` selects the GitHub annotation reporter (`::error file=...`). Any other CI can run the command directly:
+Inputs: `working-directory` (default `.`), `config`, `fix` (`true` or `false`).
 
 ```yaml
-script:
-  - npx --yes @yussofwaleed/i18n-check --format json
+- run: npx --yes @yussofwaleed/i18n-check@1
 ```
 
-## Release
+## License
 
-The git identity for this folder comes from `~/.gitconfig-yussof` (Yussof Waleed, GitHub `Yussof-Waleed`). npm publishes as `yussofwaleed`.
-
-```bash
-npm run build
-npm publish --access public
-```
-
-`npm publish` asks for the npm one-time password. Build first so `dist/cli.js` exists before npm checks the `bin` entry. `prepublishOnly` builds again before the tarball is uploaded.
+MIT

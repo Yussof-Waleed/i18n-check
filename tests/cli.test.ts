@@ -17,7 +17,7 @@ describe('cli args', () => {
 	it('rejects unknown flags and missing values', () => {
 		expect(() => parseArgs(['--nope'])).toThrow(/Unknown argument/)
 		expect(() => parseArgs(['--preset'])).toThrow(/requires a value/)
-		expect(() => parseArgs(['--preset', 'other'])).toThrow(/Unknown preset/)
+		expect(() => parseArgs(['--preset', 'other'])).toThrow("Unknown preset 'other'. Use default.")
 		expect(() => parseArgs(['--format', 'html'])).toThrow(/Unknown format/)
 	})
 })

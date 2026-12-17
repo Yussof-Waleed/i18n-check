@@ -31,7 +31,7 @@ export function parseArgs(argv: string[]): CliArgs {
 		else throw new Error(`Unknown argument: ${arg ?? ''}`)
 	}
 	if (args.preset && args.preset !== 'default' && args.preset !== 'denamo') {
-		throw new Error(`Unknown preset '${args.preset}'. Use default or denamo.`)
+		throw new Error(`Unknown preset '${args.preset}'. Use default.`)
 	}
 	if (args.format && args.format !== 'pretty' && args.format !== 'github' && args.format !== 'json') {
 		throw new Error(`Unknown format '${args.format}'. Use pretty, github, or json.`)
@@ -55,7 +55,7 @@ Options:
   -h, --help            Show this help
   -f, --fix             Remove unused keys and rewrite indentation
   -w, --watch           Re-run when files change
-      --preset <name>   default or denamo
+      --preset <name>   default
       --config <path>   Config file (.json, .mjs, or .ts)
       --format <name>   pretty, github, or json
 

@@ -1,7 +1,7 @@
 {
   "name": "@yussofwaleed/i18n-check",
-  "version": "1.0.0",
-  "description": "Repo-agnostic checker for JSON i18n catalogs and translation calls in JS/TS source",
+  "version": "1.0.1",
+  "description": "Validate JSON i18n catalogs against translation calls. Missing keys, locale parity, placeholders, unused strings.",
   "author": "Yussof Waleed <yussofwaleed@gmail.com>",
   "license": "MIT",
   "repository": {
@@ -48,7 +48,10 @@
     "i18n",
     "localization",
     "l10n",
-    "cli",
-    "i18next"
+    "translations",
+    "i18next",
+    "next-intl",
+    "vue-i18n",
+    "cli"
   ]
 }
