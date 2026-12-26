@@ -109,6 +109,49 @@ describe('call extraction', () => {
 		expect(calls.map((call) => call.key)).toEqual(['save', 'Home.title'])
 	})
 
+	it('applies useTranslations namespaces to t.has and t.rich', () => {
+		const specs = parseFunctionSpecs(['t', 't.has', 't.rich'])
+		const { calls } = extractCalls(`
+			export function Consent() {
+				const t = useTranslations('Legal')
+				t('agreeTerms')
+				t.has('agreeTerms')
+				t.rich('agreeTerms', { terms: (chunks) => chunks })
+			}
+		`, 'src/Consent.tsx', specs)
+		expect(calls.map((call) => call.key)).toEqual(['Legal.agreeTerms', 'Legal.agreeTerms', 'Legal.agreeTerms'])
+	})
+
+	it('keeps already-qualified t.has keys and un-namespaced useTranslations keys', () => {
+		const specs = parseFunctionSpecs(['t', 't.has', 't.rich'])
+		const qualified = extractCalls(`
+			export function Consent() {
+				const t = useTranslations('Legal')
+				t.has('Legal.agreeTerms')
+			}
+		`, 'src/Consent.tsx', specs)
+		expect(qualified.calls.map((call) => call.key)).toEqual(['Legal.agreeTerms'])
+
+		const unnamespaced = extractCalls(`
+			export function Consent() {
+				const t = useTranslations()
+				t.has('Legal.agreeTerms')
+				t.rich('Legal.agreeTerms', { terms: (chunks) => chunks })
+			}
+		`, 'src/Consent.tsx', specs)
+		expect(unnamespaced.calls.map((call) => call.key)).toEqual(['Legal.agreeTerms', 'Legal.agreeTerms'])
+	})
+
+	it('applies useTranslations namespaces when only t.has is configured', () => {
+		const { calls } = extractCalls(`
+			export function Consent() {
+				const t = useTranslations('Legal')
+				t.has('agreeTerms')
+			}
+		`, 'src/Consent.tsx', parseFunctionSpecs(['t.has']))
+		expect(calls.map((call) => call.key)).toEqual(['Legal.agreeTerms'])
+	})
+
 	it('reads useTranslation namespaces and a string context option', () => {
 		const { calls } = extractCalls(`
 			export function Page() {

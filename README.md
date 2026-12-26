@@ -38,7 +38,7 @@ Default callees: `t`, `i18n.t`, `i18next.t`, `$t`.
 
 `t('item')` also uses `item_zero`, `item_one`, `item_two`, `item_few`, `item_many`, and `item_other`. `t('item', { context: 'male' })` also uses `item_male` and `item_male_other`.
 
-`<Trans i18nKey="save" />` is a use of `save`. `const t = useTranslations('Home')` makes `t('title')` resolve to `Home.title`. `const { t } = useTranslation('common')` makes `t('save')` resolve to `common:save`. The first string in `useTranslation(['common', 'shared'])` is the namespace.
+`<Trans i18nKey="save" />` is a use of `save`. `const t = useTranslations('Home')` makes `t('title')`, `t.has('title')`, and `t.rich('title')` resolve to `Home.title`. `const { t } = useTranslation('common')` makes `t('save')` resolve to `common:save`. The first string in `useTranslation(['common', 'shared'])` is the namespace.
 
 In a `.vue` file, calls in `<script>` are parsed as TypeScript. `$t('...')` and `t('...')` in `<template>` are read from the template text.
 
