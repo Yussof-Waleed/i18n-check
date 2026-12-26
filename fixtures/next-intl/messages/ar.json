@@ -1,5 +1,6 @@
 {
   "Home": {
-    "title": "مرحبا {name}"
+    "title": "مرحبا {name}",
+    "noAccountRich": "ليس لديك حساب؟ <signUp>سجل</signUp>"
   }
 }

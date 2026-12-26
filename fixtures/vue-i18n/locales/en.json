@@ -1,0 +1,5 @@
+{
+  "hello": "Hello {name}",
+  "scriptKey": "From script",
+  "templateKey": "From template"
+}

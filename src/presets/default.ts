@@ -5,7 +5,7 @@ export const defaultPreset: ResolvedConfig = {
 	localeGlobs: [],
 	sourceGlobs: ['**/*.{ts,tsx,js,jsx,vue}'],
 	ignoreGlobs: ['**/*.d.ts'],
-	functions: ['t', 'i18n.t', 'i18next.t', '$t'],
+	functions: ['t', 't.has', 't.rich', 't.markup', 'i18n.t', 'i18next.t', '$t'],
 	namespace: 'auto',
 	placeholderSyntax: 'auto',
 	allowedLowercasePrefixes: [],

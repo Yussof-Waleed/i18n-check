@@ -1,4 +1,8 @@
 {
   "save": "احفظ {{name}}",
-  "title": "عنوان"
+  "title": "عنوان",
+  "item_one": "{{count}} عنصر",
+  "item_other": "{{count}} عناصر",
+  "bold": "اضغط <b>هنا</b>",
+  "legacy": "قديم"
 }

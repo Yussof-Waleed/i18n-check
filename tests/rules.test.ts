@@ -177,6 +177,212 @@ describe('rules', () => {
 		})
 	})
 
+	it('skips missingParams for t.has and checks next-intl rich tags', async () => {
+		await withProject({
+			'messages/en.json': JSON.stringify({
+				AuthLogin: {
+					noAccountRich: "Don't have an account? <signUp>Sign up</signUp>",
+					hello: 'Hello {name}, <link>here</link>',
+				},
+				Legal: {
+					agreementTerms: 'By continuing, you agree to our <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>.',
+				},
+			}),
+			'messages/ar.json': JSON.stringify({
+				AuthLogin: {
+					noAccountRich: 'ليس لديك حساب؟ <signUp>سجل</signUp>',
+					hello: 'مرحبا {name}، <link>هنا</link>',
+				},
+				Legal: {
+					agreementTerms: 'بالمتابعة فإنك توافق على <terms>الشروط</terms> و<privacy>الخصوصية</privacy>.',
+				},
+			}),
+			'src/page.tsx': `
+				export function Page() {
+					const t = useTranslations()
+					t.has('AuthLogin.noAccountRich')
+					t.rich('AuthLogin.noAccountRich', { signUp: (chunks: unknown) => chunks })
+					t.rich('AuthLogin.hello', { name: 'Ada', link: (chunks: unknown) => chunks })
+					t.rich('Legal.agreementTerms', { terms: (chunks: unknown) => chunks, privacy: (chunks: unknown) => chunks })
+				}
+			`,
+		}, async (dir) => {
+			const result = await check({ cwd: dir })
+			expect(result.issues.filter((issue) => issue.rule === 'missingParams')).toEqual([])
+			expect(result.issues.filter((issue) => issue.rule === 'unused')).toEqual([])
+			expect(result.ok).toBe(true)
+		})
+	})
+
+	it('reports missing and extra rich tag handlers', async () => {
+		await withProject({
+			'messages/en.json': JSON.stringify({
+				Legal: {
+					agreementTerms: 'Agree to <terms>Terms</terms> and <privacy>Privacy</privacy>.',
+				},
+			}),
+			'messages/ar.json': JSON.stringify({
+				Legal: {
+					agreementTerms: 'وافق على <terms>الشروط</terms> و<privacy>الخصوصية</privacy>.',
+				},
+			}),
+			'src/page.tsx': `
+				export function Page() {
+					const t = useTranslations('Legal')
+					t.rich('agreementTerms', { terms: (chunks: unknown) => chunks })
+					t.markup('agreementTerms', {
+						terms: (chunks: unknown) => chunks,
+						privacy: (chunks: unknown) => chunks,
+						extra: (chunks: unknown) => chunks,
+					})
+				}
+			`,
+		}, async (dir) => {
+			const result = await check({ cwd: dir })
+			const params = result.issues.filter((issue) => issue.rule === 'missingParams')
+			expect(params.some((issue) => issue.message.includes('privacy'))).toBe(true)
+			expect(params.some((issue) => issue.message.includes('extra'))).toBe(true)
+		})
+	})
+
+	it('binds getTranslations namespaces for missing and unused checks', async () => {
+		await withProject({
+			'messages/en.json': JSON.stringify({
+				Legal: { agreeTerms: 'Agree', leftover: 'Leftover' },
+			}),
+			'messages/ar.json': JSON.stringify({
+				Legal: { agreeTerms: 'وافق', leftover: 'متبقي' },
+			}),
+			'src/page.ts': `
+				export async function Page() {
+					const t = await getTranslations({ locale: 'en', namespace: 'Legal' })
+					return t('agreeTerms')
+				}
+			`,
+		}, async (dir) => {
+			const result = await check({ cwd: dir })
+			expect(result.issues.filter((issue) => issue.rule === 'missing')).toEqual([])
+			expect(result.issues.filter((issue) => issue.rule === 'unused').map((issue) => issue.key)).toEqual(['Legal.leftover'])
+		})
+	})
+
+	it('resolves shared rich tag objects and skips incomplete render-prop maps', async () => {
+		await withProject({
+			'messages/en.json': JSON.stringify({
+				AuthLogin: { noAccountRich: "Don't have an account? <signUp>Sign up</signUp>" },
+			}),
+			'messages/ar.json': JSON.stringify({
+				AuthLogin: { noAccountRich: 'ليس لديك حساب؟ <signUp>سجل</signUp>' },
+			}),
+			'src/richTextTags.tsx': `
+				export const tags = { signUp: (chunks: unknown) => chunks }
+			`,
+			'src/page.tsx': `
+				import { tags } from './richTextTags'
+				export function Page() {
+					const t = useTranslations()
+					const local = { signUp: (chunks: unknown) => chunks }
+					t.rich('AuthLogin.noAccountRich', local)
+					t.rich('AuthLogin.noAccountRich', { ...local })
+					t.rich('AuthLogin.noAccountRich', tags)
+					t.rich('AuthLogin.noAccountRich', { ...tags })
+					return null
+				}
+				export function RenderProp({ children }: { children: (tags: Record<string, unknown>) => unknown }) {
+					const t = useTranslations()
+					return children.length ? t.rich('AuthLogin.noAccountRich', { signUp: (chunks: unknown) => chunks }) : null
+				}
+				export function Dynamic({ tags }: { tags: Record<string, unknown> }) {
+					const t = useTranslations()
+					return t.rich('AuthLogin.noAccountRich', tags)
+				}
+			`,
+		}, async (dir) => {
+			const result = await check({ cwd: dir })
+			expect(result.issues.filter((issue) => issue.rule === 'missingParams')).toEqual([])
+		})
+	})
+
+	it('flags bound next-intl t() on tagged copy and ignores i18next markup', async () => {
+		await withProject({
+			'messages/en.json': JSON.stringify({
+				AuthLogin: { noAccountRich: "Don't have an account? <signUp>Sign up</signUp>" },
+			}),
+			'messages/ar.json': JSON.stringify({
+				AuthLogin: { noAccountRich: 'ليس لديك حساب؟ <signUp>سجل</signUp>' },
+			}),
+			'src/page.tsx': `
+				export function Page() {
+					const t = useTranslations()
+					return t('AuthLogin.noAccountRich')
+				}
+			`,
+		}, async (dir) => {
+			const result = await check({ cwd: dir })
+			expect(result.issues.some((issue) => issue.rule === 'missingParams' && issue.message.includes('t.rich'))).toBe(true)
+		})
+
+		await withProject({
+			'locales/en.json': JSON.stringify({ save: 'Click <strong>here</strong>' }),
+			'locales/ar.json': JSON.stringify({ save: 'اضغط <strong>هنا</strong>' }),
+			'src/app.ts': `export function render(t: (key: string) => string) { t('save') }\n`,
+		}, async (dir) => {
+			const result = await check({ cwd: dir })
+			expect(result.issues.filter((issue) => issue.rule === 'missingParams')).toEqual([])
+		})
+	})
+
+	it('reports rich tag mismatches across locales and ignores HTML attributes', async () => {
+		await withProject({
+			'messages/en.json': JSON.stringify({
+				Legal: { agreementTerms: 'Agree to <terms>Terms</terms> and <privacy>Privacy</privacy>.' },
+			}),
+			'messages/ar.json': JSON.stringify({
+				Legal: { agreementTerms: 'وافق على <terms>الشروط</terms>.' },
+			}),
+			'src/page.tsx': `
+				export function Page() {
+					const t = useTranslations('Legal')
+					return t.rich('agreementTerms', { terms: (chunks: unknown) => chunks, privacy: (chunks: unknown) => chunks })
+				}
+			`,
+		}, async (dir) => {
+			const result = await check({ cwd: dir })
+			expect(result.issues.some((issue) => issue.rule === 'placeholderMismatch' && issue.key === 'Legal.agreementTerms')).toBe(true)
+		})
+
+		await withProject({
+			'locales/en.json': JSON.stringify({ save: 'Click <a href="/x">here</a>' }),
+			'locales/ar.json': JSON.stringify({ save: 'اضغط هنا' }),
+			'src/app.ts': `export function render(t: (key: string) => string) { t('save') }\n`,
+		}, async (dir) => {
+			const result = await check({ cwd: dir })
+			expect(result.issues.filter((issue) => issue.rule === 'placeholderMismatch')).toEqual([])
+		})
+	})
+
+	it('binds aliased getTranslations namespaces for missing and unused checks', async () => {
+		await withProject({
+			'messages/en.json': JSON.stringify({
+				Legal: { agreeTerms: 'Agree', leftover: 'Leftover' },
+			}),
+			'messages/ar.json': JSON.stringify({
+				Legal: { agreeTerms: 'وافق', leftover: 'متبقي' },
+			}),
+			'src/page.ts': `
+				import { getTranslations as getT } from 'next-intl/server'
+				export async function Page() {
+					const t = await getT('Legal')
+					return t('agreeTerms')
+				}
+			`,
+		}, async (dir) => {
+			const result = await check({ cwd: dir })
+			expect(result.issues.filter((issue) => issue.rule === 'missing')).toEqual([])
+			expect(result.issues.filter((issue) => issue.rule === 'unused').map((issue) => issue.key)).toEqual(['Legal.leftover'])
+		})
+	})
+
 	it('reports empty strings, ICU syntax, and shape mismatches', async () => {
 		await withProject({
 			'locales/en.json': JSON.stringify({

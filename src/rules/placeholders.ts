@@ -1,7 +1,7 @@
 import { extractPlaceholders, stylesInValue } from '../locale.js'
 import { resolveSourceMessage } from '../loadCatalogs.js'
 import type { Catalog, ExtractedCall, Issue, PlaceholderStyle } from '../types.js'
-import { icuVariableNames } from './icu.js'
+import { icuParsedTagNames, icuTagNames, icuVariableNames } from './icu.js'
 
 const INVALID_DOUBLE = /\{\{+(\w+)\}+\}/g
 const INVALID_SPACED = /\{\s+(\w+)\s*\}|\{\s*(\w+)\s+\}/g
@@ -12,11 +12,12 @@ export function placeholderMismatchIssues(catalog: Catalog, style: PlaceholderSt
 	for (const [id, byLocale] of catalog.byId) {
 		const source = byLocale.get(catalog.sourceLocale)
 		if (!source) continue
-		const sourceNames = namesFor(source.value, style).sort()
+		const sourceTags = icuParsedTagNames(source.value)
+		const sourceNames = parityNames(source.value, style, sourceTags !== null).sort()
 		const mismatches: string[] = []
 		for (const [locale, message] of byLocale) {
 			if (locale === catalog.sourceLocale) continue
-			const names = namesFor(message.value, style).sort()
+			const names = parityNames(message.value, style, sourceTags !== null).sort()
 			if (names.join('\0') === sourceNames.join('\0')) continue
 			mismatches.push(`${locale} has {${names.join('}, {') || 'none'}}`)
 		}
@@ -54,12 +55,27 @@ export function placeholderSyntaxIssues(catalog: Catalog, style: PlaceholderStyl
 export function missingParamIssues(catalog: Catalog, calls: ExtractedCall[], style: PlaceholderStyle): Issue[] {
 	const issues: Issue[] = []
 	for (const call of calls) {
-		if (call.dynamic || call.kind !== 'static' || call.key.includes('${')) continue
+		if (call.exists || call.dynamic || call.kind !== 'static' || call.key.includes('${')) continue
 		const message = resolveSourceMessage(catalog, call.key)
 		if (!message) continue
-		const required = namesFor(message.value, style)
+		if (call.nextIntl && !call.rich) {
+			const tags = icuParsedTagNames(message.value) ?? []
+			if (tags.length > 0) {
+				issues.push({
+					rule: 'missingParams',
+					severity: 'error',
+					message: `Translation uses rich tags {${tags.join('}, {')}}; call t.rich or t.markup`,
+					file: call.file,
+					line: call.line,
+					column: call.column,
+					key: call.key,
+				})
+			}
+		}
+		const required = requiredNames(message.value, style, call.rich)
 		const passed = call.passedParams ?? []
-		const missing = required.filter((name) => !passed.includes(name))
+		const complete = !call.rich || call.paramsComplete !== false
+		const missing = complete ? required.filter((name) => !passed.includes(name)) : []
 		const extra = passed.filter((name) => !required.includes(name))
 		if (missing.length > 0) {
 			issues.push({
@@ -91,6 +107,18 @@ export function missingParamIssues(catalog: Catalog, calls: ExtractedCall[], sty
 
 function namesFor(value: string, style: PlaceholderStyle): string[] {
 	return icuVariableNames(value) ?? extractPlaceholders(value, style)
+}
+
+function requiredNames(value: string, style: PlaceholderStyle, rich: boolean | undefined): string[] {
+	const names = namesFor(value, style)
+	if (!rich) return names
+	return [...new Set([...names, ...icuTagNames(value)])]
+}
+
+function parityNames(value: string, style: PlaceholderStyle, includeTags: boolean): string[] {
+	const names = namesFor(value, style)
+	if (!includeTags) return names
+	return [...new Set([...names, ...(icuParsedTagNames(value) ?? [])])]
 }
 
 function inconsistentStyleIssues(catalog: Catalog, dominant: PlaceholderStyle): Issue[] {

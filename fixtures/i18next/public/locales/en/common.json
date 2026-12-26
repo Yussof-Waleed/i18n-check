@@ -1,4 +1,8 @@
 {
   "save": "Save {{name}}",
-  "title": "Title"
+  "title": "Title",
+  "item_one": "{{count}} item",
+  "item_other": "{{count}} items",
+  "bold": "Click <b>here</b>",
+  "legacy": "Legacy"
 }

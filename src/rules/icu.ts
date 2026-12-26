@@ -25,6 +25,21 @@ export function icuVariableNames(value: string): string[] | null {
 	}
 }
 
+export function icuTagNames(value: string): string[] {
+	const parsed = icuParsedTagNames(value)
+	return parsed ?? fallbackTagNames(value)
+}
+
+export function icuParsedTagNames(value: string): string[] | null {
+	try {
+		const names = new Set<string>()
+		collectTags(parse(value, { ignoreTag: false }), names)
+		return [...names]
+	} catch {
+		return null
+	}
+}
+
 export function icuIssues(catalog: Catalog): Issue[] {
 	const issues: Issue[] = []
 	for (const byLocale of catalog.byId.values()) {
@@ -57,4 +72,26 @@ function collectNames(elements: readonly MessageFormatElement[], names: Set<stri
 			for (const option of Object.values(element.options)) collectNames(option.value, names)
 		}
 	}
+}
+
+function collectTags(elements: readonly MessageFormatElement[], names: Set<string>): void {
+	for (const element of elements) {
+		if (isTagElement(element)) {
+			names.add(element.value)
+			collectTags(element.children, names)
+		}
+		if (isSelectElement(element) || isPluralElement(element)) {
+			for (const option of Object.values(element.options)) collectTags(option.value, names)
+		}
+	}
+}
+
+function fallbackTagNames(value: string): string[] {
+	const names = new Set<string>()
+	const pattern = /<([A-Za-z][\w.-]*)\b[^>]*>/g
+	let match: RegExpExecArray | null
+	while ((match = pattern.exec(value)) !== null) {
+		if (match[1]) names.add(match[1])
+	}
+	return [...names]
 }

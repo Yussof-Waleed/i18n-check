@@ -15,10 +15,17 @@ describe('fixtures and config', () => {
 	it('checks i18next and next-intl trees with zero config', async () => {
 		const i18next = await check({ cwd: fixture('i18next') })
 		const nextIntl = await check({ cwd: fixture('next-intl') })
-		expect(i18next.issues, JSON.stringify(i18next.issues, null, 2)).toEqual([])
+		expect(i18next.issues.filter((issue) => issue.rule !== 'unused'), JSON.stringify(i18next.issues, null, 2)).toEqual([])
+		expect(i18next.issues.filter((issue) => issue.rule === 'unused').map((issue) => issue.key)).toEqual(['common:legacy'])
 		expect(nextIntl.issues, JSON.stringify(nextIntl.issues, null, 2)).toEqual([])
 		expect(i18next.stats.calls).toBeGreaterThan(0)
-		expect(nextIntl.stats.calls).toBe(1)
+		expect(nextIntl.stats.calls).toBe(3)
+	})
+
+	it('checks a vue-i18n tree with zero config', async () => {
+		const vue = await check({ cwd: fixture('vue-i18n') })
+		expect(vue.issues, JSON.stringify(vue.issues, null, 2)).toEqual([])
+		expect(vue.stats.calls).toBe(3)
 	})
 
 	it('checks a feature-locale tree from its config file', async () => {

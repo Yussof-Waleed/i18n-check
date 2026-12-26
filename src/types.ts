@@ -34,7 +34,11 @@ export type ExtractedCall = {
 	dynamic: boolean
 	coversPrefix: boolean
 	passedParams?: string[]
+	paramsComplete?: boolean
 	context?: string
+	exists?: boolean
+	rich?: boolean
+	nextIntl?: boolean
 }
 
 export type CatalogFile = {

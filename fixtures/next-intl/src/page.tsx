@@ -1,5 +1,12 @@
-declare function t(key: string, params?: Record<string, unknown>): string
+declare function useTranslations(namespace?: string): {
+	(key: string, params?: Record<string, unknown>): string
+	has(key: string): boolean
+	rich(key: string, values: Record<string, unknown>): unknown
+}
 
 export function Page(): string {
-	return t('Home.title', { name: 'Ada' })
+	const t = useTranslations('Home')
+	t.has('title')
+	t.rich('noAccountRich', { signUp: (chunks: unknown) => chunks })
+	return t('title', { name: 'Ada' })
 }

@@ -32,17 +32,41 @@ Source files are `**/*.{ts,tsx,js,jsx,vue}`. Skipped paths: `**/*.d.ts`, `node_m
 
 ## Calls
 
-Default callees: `t`, `i18n.t`, `i18next.t`, `$t`.
+Default callees: `t`, `t.has`, `t.rich`, `t.markup`, `i18n.t`, `i18next.t`, `$t`.
+
+A config `functions` list replaces that default list. Include every callee the project uses, including `t.has` and `t.rich` when those calls should count. A translator bound with `useTranslations` or `getTranslations` still records `t`, `t.has`, `t.rich`, `t.markup`, and `t.raw` on that same name.
 
 `t('common:save')` matches key `save` in `common.json`. `t('save')` matches that key when it exists in only one namespace.
 
-`t('item')` also uses `item_zero`, `item_one`, `item_two`, `item_few`, `item_many`, and `item_other`. `t('item', { context: 'male' })` also uses `item_male` and `item_male_other`.
+Unused detection treats `t('item')` as a use of `item_zero`, `item_one`, `item_two`, `item_few`, `item_many`, and `item_other`. `t('item', { context: 'male' })` marks `item_male` and `item_male_other` as used. `missing` still looks up the called key, so `t('item')` is missing unless `item` itself exists.
 
-`<Trans i18nKey="save" />` is a use of `save`. `const t = useTranslations('Home')` makes `t('title')`, `t.has('title')`, and `t.rich('title')` resolve to `Home.title`. `const { t } = useTranslation('common')` makes `t('save')` resolve to `common:save`. The first string in `useTranslation(['common', 'shared'])` is the namespace.
+Unused detection needs a static string key. `` t(`nav.${slug}`) `` is a dynamic prefix: it marks children of `nav` as used.
+
+`<Trans i18nKey="save" />` is a use of `save`. `const t = useTranslations('Home')` makes `t('title')`, `t.has('title')`, and `t.rich('title')` resolve to `Home.title`. `const t = await getTranslations('Legal')` and `const t = await getTranslations({ locale, namespace: 'Legal' })` bind the same way. Same-file import aliases such as `getTranslations as getT` and `useTranslations as useT` bind too. `const { t } = useTranslation('common')` makes `t('save')` resolve to `common:save`. The first string in `useTranslation(['common', 'shared'])` is the namespace.
+
+`t.has(key)` and `t.raw(key)` count as uses of `key` for `unused` and `missing`. `t.rich` and `t.markup` require interpolation values and rich tag handlers. `"Don't have an account? <signUp>Sign up</signUp>"` expects `{ signUp }` on the call. `{name}` inside or outside a tag remains a normal placeholder. A bound next-intl `t()` call on tagged copy reports that the key needs `t.rich` or `t.markup`. Other `t()` calls check interpolation values only.
+
+`missingParams` reads object literals, string keys, same-file `const` tag objects, spreads of those objects, and relative imports of exported tag objects. A render-prop map such as `(tags) => t.rich('description', tags)` leaves the key set incomplete, so missing-name errors are skipped for that call.
 
 In a `.vue` file, calls in `<script>` are parsed as TypeScript. `$t('...')` and `t('...')` in `<template>` are read from the template text.
 
 Placeholder style is taken from the catalogs: `{name}`, `{{name}}`, or `${name}`. A message that uses ICU `plural`, `select`, or `selectordinal` is checked as ICU, and its placeholder names come from that message.
+
+### next-intl
+
+```ts
+const t = useTranslations('Legal')
+t('agreeTerms')
+t.has('agreeTerms')
+t.rich('agreementTerms', { terms: handler, privacy: handler })
+t.rich('agreementTerms', tags)
+t.rich('agreementTerms', { ...tags, extra: handler })
+
+const tServer = await getTranslations('Legal')
+tServer('agreeTerms')
+```
+
+`useTranslations()` and `getTranslations()` with no namespace leave keys unchanged, so `t('Legal.agreeTerms')` still matches `Legal.agreeTerms`.
 
 ## CLI
 
@@ -81,7 +105,7 @@ export default {
   localeGlobs: ['src/**/locales/{locale}.json'],
   sourceGlobs: ['src/**/*.{ts,tsx}'],
   ignoreGlobs: ['**/*.d.ts'],
-  functions: ['t', 'i18n.t'],
+  functions: ['t', 't.has', 't.rich', 'i18n.t'],
   namespace: 'auto',
   placeholderSyntax: 'auto',
   expectedIndentation: 2,
@@ -104,7 +128,9 @@ export default {
 
 `scriptByLocale` values are `latin` or `arabic`.
 
-`ignoreKeys` entries are key prefixes. `draft` and `draft.*` skip `missing`, `parity`, and `unused` for that key and its children.
+`functions` replaces the default callee list.
+
+`ignoreKeys` entries are key prefixes. `draft` and `draft.*` skip `missing`, `parity`, and `unused` for that key and its children. `missingParams` still checks ignored keys.
 
 `sourceLocale` defaults to `en` when that locale exists, otherwise the first discovered locale.
 
@@ -112,10 +138,10 @@ Each rule is `off`, `warning`, or `error`.
 
 - `missing` (error). A key used in source is absent from the catalog.
 - `parity` (error). A key is missing from a locale.
-- `placeholderMismatch` (error). Placeholder names differ across locales.
-- `missingParams` (error). Call arguments do not match placeholders.
+- `placeholderMismatch` (error). Placeholder names differ across locales. Parsed rich tags such as `<signUp>` are compared too.
+- `missingParams` (error). Call arguments do not match placeholders. `t.rich` and `t.markup` also require matching rich tag handlers.
 - `placeholderSyntax` (warning). A value does not use the dominant placeholder style.
-- `unused` (warning). A key is not referenced.
+- `unused` (warning). A key is not referenced by a static string key or a dynamic prefix.
 - `keyConvention` (off). A key prefix is not PascalCase. Prefixes in `allowedLowercasePrefixes` are exempt.
 - `indentation` (off). JSON indentation is not `expectedIndentation`.
 - `wrongLanguage` (off). Text does not match `scriptByLocale`.

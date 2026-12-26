@@ -152,6 +152,80 @@ describe('call extraction', () => {
 		expect(calls.map((call) => call.key)).toEqual(['Legal.agreeTerms'])
 	})
 
+	it('extracts default t.has, t.rich, and t.markup calls', () => {
+		const { calls } = extractCalls(`
+			t.has('AuthLogin.noAccountRich')
+			t.rich('AuthLogin.noAccountRich', { signUp: (chunks) => chunks })
+			t.markup('Legal.agreementTerms', { terms: (chunks) => chunks, privacy: (chunks) => chunks })
+		`, 'src/page.tsx', defaults)
+		expect(calls.map((call) => call.key)).toEqual([
+			'AuthLogin.noAccountRich',
+			'AuthLogin.noAccountRich',
+			'Legal.agreementTerms',
+		])
+		expect(calls[0]?.exists).toBe(true)
+		expect(calls[1]?.rich).toBe(true)
+		expect(calls[1]?.passedParams).toEqual(['signUp'])
+		expect(calls[2]?.rich).toBe(true)
+		expect(calls[2]?.passedParams).toEqual(['terms', 'privacy'])
+	})
+
+	it('records t.has as an existence lookup', () => {
+		const { calls } = extractCalls(`
+			t.has('AuthLogin.noAccountRich')
+			t.raw('AuthLogin.noAccountRich')
+		`, 'src/page.tsx', parseFunctionSpecs(['t.has', 't.raw']))
+		expect(calls.map((call) => ({ key: call.key, exists: call.exists }))).toEqual([
+			{ key: 'AuthLogin.noAccountRich', exists: true },
+			{ key: 'AuthLogin.noAccountRich', exists: true },
+		])
+	})
+
+	it('binds getTranslations namespaces, including await and object arguments', () => {
+		const awaited = extractCalls(`
+			export async function Page() {
+				const t = await getTranslations('Legal')
+				t('agreeTerms')
+				t.has('agreeTerms')
+				t.rich('agreementTerms', { terms: (chunks) => chunks })
+			}
+		`, 'src/page.tsx', defaults)
+		expect(awaited.calls.map((call) => call.key)).toEqual([
+			'Legal.agreeTerms',
+			'Legal.agreeTerms',
+			'Legal.agreementTerms',
+		])
+
+		const fromObject = extractCalls(`
+			export async function Page() {
+				const t = await getTranslations({ locale, namespace: 'Legal' })
+				t('agreeTerms')
+			}
+		`, 'src/page.tsx', defaults)
+		expect(fromObject.calls.map((call) => call.key)).toEqual(['Legal.agreeTerms'])
+
+		const unnamespaced = extractCalls(`
+			export async function Page() {
+				const t = await getTranslations()
+				t('Legal.agreeTerms')
+			}
+		`, 'src/page.tsx', defaults)
+		expect(unnamespaced.calls.map((call) => call.key)).toEqual(['Legal.agreeTerms'])
+	})
+
+	it('scans bound translator helpers even when functions lists only t', () => {
+		const { calls } = extractCalls(`
+			export function Consent() {
+				const t = useTranslations('Legal')
+				t.has('agreeTerms')
+				t.rich('agreementTerms', { terms: (chunks) => chunks })
+			}
+		`, 'src/Consent.tsx', parseFunctionSpecs(['t']))
+		expect(calls.map((call) => call.key)).toEqual(['Legal.agreeTerms', 'Legal.agreementTerms'])
+		expect(calls[0]?.exists).toBe(true)
+		expect(calls[1]?.rich).toBe(true)
+	})
+
 	it('reads useTranslation namespaces and a string context option', () => {
 		const { calls } = extractCalls(`
 			export function Page() {
@@ -164,6 +238,58 @@ describe('call extraction', () => {
 		`, 'src/page.tsx', defaults)
 		expect(calls.map((call) => call.key)).toEqual(['common:save', 'admin:title', 'common:item'])
 		expect(calls[2]?.context).toBe('male')
+	})
+
+	it('binds aliased next-intl and i18next translators', () => {
+		const nextIntl = extractCalls(`
+			import { useTranslations as useT } from 'next-intl'
+			import { getTranslations as getT } from 'next-intl/server'
+			export function Page() {
+				const t = useT('Legal')
+				t('agreeTerms')
+			}
+			export async function ServerPage() {
+				const t = await getT({ locale: 'en', namespace: 'Legal' })
+				t.has('agreeTerms')
+			}
+		`, 'src/page.tsx', defaults)
+		expect(nextIntl.calls.map((call) => call.key)).toEqual(['Legal.agreeTerms', 'Legal.agreeTerms'])
+		expect(nextIntl.calls[0]?.nextIntl).toBe(true)
+
+		const i18next = extractCalls(`
+			import { useTranslation as useT } from 'react-i18next'
+			export function Page() {
+				const { t } = useT('common')
+				t('save')
+			}
+		`, 'src/page.tsx', defaults)
+		expect(i18next.calls.map((call) => call.key)).toEqual(['common:save'])
+	})
+
+	it('reads same-file tag objects, spreads, and string keys', () => {
+		const { calls } = extractCalls(`
+			const tags = { signUp: (chunks) => chunks, 'privacy': (chunks) => chunks }
+			t.rich('AuthLogin.noAccountRich', tags)
+			t.rich('Legal.agreementTerms', { ...tags, extra: (chunks) => chunks })
+			t.rich('AuthLogin.noAccountRich', { "signUp": (chunks) => chunks })
+		`, 'src/page.tsx', defaults)
+		expect(calls[0]?.passedParams).toEqual(['signUp', 'privacy'])
+		expect(calls[0]?.paramsComplete).toBe(true)
+		expect(calls[1]?.passedParams).toEqual(['signUp', 'privacy', 'extra'])
+		expect(calls[1]?.paramsComplete).toBe(true)
+		expect(calls[2]?.passedParams).toEqual(['signUp'])
+		expect(calls[2]?.paramsComplete).toBe(true)
+	})
+
+	it('marks render-prop tag maps as incomplete', () => {
+		const { calls } = extractCalls(`
+			export function Page({ tags }) {
+				const t = useTranslations()
+				t.rich('AuthLogin.noAccountRich', tags)
+			}
+		`, 'src/page.tsx', defaults)
+		expect(calls[0]?.passedParams).toEqual([])
+		expect(calls[0]?.paramsComplete).toBe(false)
 	})
 
 	it('reads Vue script calls and template $t calls', () => {
