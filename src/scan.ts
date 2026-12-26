@@ -174,6 +174,8 @@ function recordCall(
 	if (ts.isIdentifier(callee)) {
 		bound = translationBindings.get(callee.text)
 		if (bound) spec = { raw: 't', name: callee.text, mode: 'key' }
+	} else if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)) {
+		bound = translationBindings.get(callee.expression.text)
 	}
 	if (!spec || node.arguments.length === 0) return
 
