@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Report missing static keys even when a dynamic translation call covers the same prefix.
+
 ## 1.3.1 - 2026-12-26
 
 ### Added

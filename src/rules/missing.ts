@@ -1,16 +1,18 @@
 import { namespaceChoices, resolveSourceMessage } from '../loadCatalogs.js'
-import { flattenKeys, getNestedValue, isCoveredByDynamicPattern, isIgnoredKey } from '../locale.js'
+import { flattenKeys, getNestedValue, isIgnoredKey } from '../locale.js'
 import type { Catalog, ExtractedCall, Issue } from '../types.js'
 
-export function missingIssues(catalog: Catalog, calls: ExtractedCall[], patterns: Set<string>, ignoreKeys: readonly string[] = []): Issue[] {
+export function missingIssues(catalog: Catalog, calls: ExtractedCall[], ignoreKeys: readonly string[] = []): Issue[] {
 	const issues: Issue[] = []
 	const seen = new Set<string>()
+	const seenPatterns = new Set<string>()
 
 	for (const call of calls) {
-		if (call.key.includes('${') || seen.has(call.key) || isIgnoredKey(call.key, ignoreKeys)) continue
-		seen.add(call.key)
+		if (call.key.includes('${') || isIgnoredKey(call.key, ignoreKeys)) continue
 
 		if (call.kind === 'localize-dynamic') {
+			if (seenPatterns.has(call.key)) continue
+			seenPatterns.add(call.key)
 			const hasChild = catalog.sourceIds.some((id) => id.startsWith(`${call.key}.`) || id.startsWith(`${call.key}:`))
 			if (!hasChild) {
 				issues.push({
@@ -27,8 +29,8 @@ export function missingIssues(catalog: Catalog, calls: ExtractedCall[], patterns
 			continue
 		}
 
-		if (call.dynamic || call.coversPrefix) continue
-		if (isCoveredByDynamicPattern(call.key, patterns)) continue
+		if (call.dynamic || call.coversPrefix || seen.has(call.key)) continue
+		seen.add(call.key)
 		if (resolveSourceMessage(catalog, call.key)) continue
 
 		const suggestion = suggestKey(catalog, call.key)

@@ -84,6 +84,32 @@ describe('rules', () => {
 		})
 	})
 
+	it('reports static missing keys even when a dynamic prefix covers them', async () => {
+		await withProject({
+			'src/features/users/locales/en.json': indentedLocale({
+				Users: { fields: { name: 'Name' } },
+			}),
+			'src/features/users/locales/ar.json': indentedLocale({
+				Users: { fields: { name: 'اسم' } },
+			}),
+			'src/features/users/service.ts': `
+				export function labels(i18n: { t: (key: string) => string }, field: string) {
+					i18n.t(\`Users.fields.\${field}\`)
+					i18n.t('Users.fields.typo')
+					i18n.t('Users.fields.typo')
+					i18n.t('Users.fields')
+					i18n.t('Users.fields.name')
+				}
+			`,
+		}, async (dir) => {
+			const result = await check({ cwd: dir, config: featureConfig })
+			expect(result.issues.filter((issue) => issue.rule === 'unused')).toEqual([])
+			expect(result.issues.filter((issue) => issue.rule === 'missing').map((issue) => issue.key)).toEqual([
+				'Users.fields.typo', 'Users.fields',
+			])
+		})
+	})
+
 	it('covers dynamic keys and requires localizeValue children', async () => {
 		await withProject({
 			'src/features/users/locales/en.json': indentedLocale({
