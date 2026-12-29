@@ -20,7 +20,7 @@ export function runRules(config: ResolvedConfig, catalog: Catalog, calls: Extrac
 		for (const issue of issues) collected.push({ ...issue, rule, severity })
 	}
 
-	add('missing', missingIssues(catalog, calls, patterns, config.ignoreKeys))
+	add('missing', missingIssues(catalog, calls, config.ignoreKeys))
 	add('parity', parityIssues(catalog, config.ignoreKeys))
 	add('placeholderMismatch', placeholderMismatchIssues(catalog, style))
 	add('placeholderSyntax', placeholderSyntaxIssues(catalog, style, strictSingle))
